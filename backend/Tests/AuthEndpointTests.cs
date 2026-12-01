@@ -36,7 +36,9 @@ public sealed class AuthEndpointTests(PortfolioApiFactory factory) : IClassFixtu
             Assert.EndsWith("@example.test", user.Email);
         }
 
-        using var logout = await client.PostAsync("/api/auth/logout", null);
+        using var missingToken = await client.PostAsync("/api/auth/logout", null);
+        Assert.Equal(HttpStatusCode.BadRequest, missingToken.StatusCode);
+        using var logout = await client.SendWithCsrfAsync(HttpMethod.Post, "/api/auth/logout");
         Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
         using var afterLogout = await client.GetAsync("/api/auth/me");
         Assert.Equal(HttpStatusCode.Unauthorized, afterLogout.StatusCode);
@@ -64,7 +66,7 @@ public sealed class AuthEndpointTests(PortfolioApiFactory factory) : IClassFixtu
         var request = new { Email = email, Password = PortfolioApiFactory.CreateTestPassword(), Role = PortfolioRoles.Admin };
 
         // Act
-        using var response = await client.PostAsJsonAsync("/api/auth/register", request);
+        using var response = await client.PostWithCsrfAsync("/api/auth/register", request);
 
         // Assert
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -85,11 +87,11 @@ public sealed class AuthEndpointTests(PortfolioApiFactory factory) : IClassFixtu
             Email = $"duplicate-{Guid.NewGuid():N}@example.test",
             Password = PortfolioApiFactory.CreateTestPassword()
         };
-        using var registration = await client.PostAsJsonAsync("/api/auth/register", request);
+        using var registration = await client.PostWithCsrfAsync("/api/auth/register", request);
         Assert.Equal(HttpStatusCode.Created, registration.StatusCode);
 
         // Act
-        using var response = await client.PostAsJsonAsync("/api/auth/register", request);
+        using var response = await client.PostWithCsrfAsync("/api/auth/register", request);
 
         // Assert
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
@@ -109,7 +111,7 @@ public sealed class AuthEndpointTests(PortfolioApiFactory factory) : IClassFixtu
         };
 
         // Act
-        using var response = await client.PostAsJsonAsync("/api/auth/register", request);
+        using var response = await client.PostWithCsrfAsync("/api/auth/register", request);
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -124,12 +126,12 @@ public sealed class AuthEndpointTests(PortfolioApiFactory factory) : IClassFixtu
         using var client = factory.CreateApiClient();
         var email = $"login-{Guid.NewGuid():N}@example.test";
         var password = PortfolioApiFactory.CreateTestPassword();
-        using var registration = await client.PostAsJsonAsync("/api/auth/register",
+        using var registration = await client.PostWithCsrfAsync("/api/auth/register",
             new RegisterRequest { Email = email, Password = password });
         Assert.Equal(HttpStatusCode.Created, registration.StatusCode);
 
         // Act
-        using var response = await client.PostAsJsonAsync("/api/auth/login",
+        using var response = await client.PostWithCsrfAsync("/api/auth/login",
             new LoginRequest { Email = email, Password = correctPassword ? password : PortfolioApiFactory.CreateTestPassword() });
 
         // Assert

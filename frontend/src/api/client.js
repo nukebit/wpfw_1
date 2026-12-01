@@ -7,13 +7,25 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiRequest(path, { body, ...options } = {}) {
+export async function apiRequest(path, options = {}) {
+  const headers = new Headers(options.headers);
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(options.method?.toUpperCase())) {
+    // The request token belongs to the current session, which can change after login or logout.
+    const { token } = await sendRequest("/auth/csrf", { signal: options.signal, cache: "no-store" });
+    headers.set("X-CSRF-Token", token);
+  }
+  return sendRequest(path, { ...options, headers });
+}
+
+async function sendRequest(path, { body, headers, ...options }) {
+  headers = new Headers(headers);
+  if (body !== undefined) headers.set("Content-Type", "application/json");
   let response;
   try {
     response = await fetch(`/api${path}`, {
       ...options,
       credentials: "include",
-      headers: { ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...options.headers },
+      headers,
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
   } catch (error) {

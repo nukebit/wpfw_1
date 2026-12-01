@@ -40,7 +40,9 @@ public sealed class CrudEndpointTests(PortfolioApiFactory factory) : IClassFixtu
         using var client = await factory.CreateSignedInClientAsync(PortfolioRoles.Editor);
 
         // Act
-        using var response = await client.PostAsJsonAsync($"/api/{resource}", Payload(resource, "  Created item  "));
+        using var missingToken = await client.PostAsJsonAsync($"/api/{resource}", Payload(resource));
+        Assert.Equal(HttpStatusCode.BadRequest, missingToken.StatusCode);
+        using var response = await client.PostWithCsrfAsync($"/api/{resource}", Payload(resource, "  Created item  "));
 
         // Assert
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -71,7 +73,8 @@ public sealed class CrudEndpointTests(PortfolioApiFactory factory) : IClassFixtu
         if (resource == "blogposts") payload["publishedOn"] = "2026-10-29";
 
         // Act
-        using var response = await client.PutAsJsonAsync($"/api/{resource}/{id}", payload);
+        using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/{resource}/{id}") { Content = JsonContent.Create(payload) };
+        using var response = await client.SendWithCsrfAsync(request);
 
         // Assert
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
@@ -93,7 +96,9 @@ public sealed class CrudEndpointTests(PortfolioApiFactory factory) : IClassFixtu
         var id = await CreateAsync(client, resource);
 
         // Act
-        using var response = await client.DeleteAsync($"/api/{resource}/{id}");
+        using var missingToken = await client.DeleteAsync($"/api/{resource}/{id}");
+        Assert.Equal(HttpStatusCode.BadRequest, missingToken.StatusCode);
+        using var response = await client.SendWithCsrfAsync(HttpMethod.Delete, $"/api/{resource}/{id}");
 
         // Assert
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
@@ -141,7 +146,7 @@ public sealed class CrudEndpointTests(PortfolioApiFactory factory) : IClassFixtu
         using var request = CreateRequest(resource, method);
 
         // Act
-        using var response = await client.SendAsync(request);
+        using var response = method == "GET" ? await client.SendAsync(request) : await client.SendWithCsrfAsync(request);
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
@@ -169,7 +174,7 @@ public sealed class CrudEndpointTests(PortfolioApiFactory factory) : IClassFixtu
         };
 
         // Act
-        using var response = await client.SendAsync(request);
+        using var response = await client.SendWithCsrfAsync(request);
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -190,7 +195,7 @@ public sealed class CrudEndpointTests(PortfolioApiFactory factory) : IClassFixtu
         using var client = await factory.CreateSignedInClientAsync(PortfolioRoles.Editor);
 
         // Act
-        using var response = await client.PostAsJsonAsync($"/api/{resource}", Payload(resource, new string('x', 101)));
+        using var response = await client.PostWithCsrfAsync($"/api/{resource}", Payload(resource, new string('x', 101)));
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -210,7 +215,7 @@ public sealed class CrudEndpointTests(PortfolioApiFactory factory) : IClassFixtu
 
     private static async Task<int> CreateAsync(HttpClient client, string resource)
     {
-        using var response = await client.PostAsJsonAsync($"/api/{resource}", Payload(resource));
+        using var response = await client.PostWithCsrfAsync($"/api/{resource}", Payload(resource));
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await ReadObjectAsync(response))["id"]!.GetValue<int>();
     }

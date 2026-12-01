@@ -7,27 +7,39 @@ import { createBlogPost, updateBlogPost, deleteBlogPost } from "../src/api/blogp
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
 
-test("JSON writes include the cookie and serialize the DTO", async () => {
+function mockApi(handler) {
   globalThis.fetch = async (url, options) => {
+    if (url === "/api/auth/csrf") {
+      assert.equal(options.credentials, "include");
+      assert.equal(options.cache, "no-store");
+      return Response.json({ token: "request-token" });
+    }
+    return handler(url, options);
+  };
+}
+
+test("JSON writes include the cookie and serialize the DTO", async () => {
+  mockApi(async (url, options) => {
     assert.equal(url, "/api/projects");
     assert.equal(options.credentials, "include");
-    assert.equal(options.headers["Content-Type"], "application/json");
+    assert.equal(options.headers.get("Content-Type"), "application/json");
+    assert.equal(options.headers.get("X-CSRF-Token"), "request-token");
     assert.deepEqual(JSON.parse(options.body), { title: "Example" });
     return new Response(JSON.stringify({ id: 7 }), { status: 201 });
-  };
+  });
   assert.deepEqual(await createProject({ title: "Example" }), { id: 7 });
 });
 
 test("registration and updates accept successful empty responses", async () => {
-  globalThis.fetch = async () => new Response(null, { status: 201 });
+  mockApi(async () => new Response(null, { status: 201 }));
   assert.equal(await apiRequest("/auth/register", { method: "POST", body: {} }), null);
-  globalThis.fetch = async () => new Response(null, { status: 204 });
+  mockApi(async () => new Response(null, { status: 204 }));
   assert.equal(await apiRequest("/projects/1", { method: "PUT", body: {} }), null);
 });
 
 test("401 and 403 retain status and explain the permission problem", async () => {
   for (const status of [401, 403]) {
-    globalThis.fetch = async () => new Response(null, { status });
+    mockApi(async () => new Response(null, { status }));
     await assert.rejects(apiRequest("/projects", { method: "POST", body: {} }), error =>
       error instanceof ApiError && error.status === status &&
       (status === 401 ? /sign in/i : /permission/i).test(error.message));
@@ -57,10 +69,10 @@ test("network failures explain how to retry", async () => {
 
 test("both resources use the correct POST PUT DELETE routes", async () => {
   const requests = [];
-  globalThis.fetch = async (url, options) => {
+  mockApi(async (url, options) => {
     requests.push([url, options.method]);
     return new Response(null, { status: 204 });
-  };
+  });
   await createProject({}); await updateProject(2, {}); await deleteProject(2);
   await createBlogPost({}); await updateBlogPost(3, {}); await deleteBlogPost(3);
   assert.deepEqual(requests, [
