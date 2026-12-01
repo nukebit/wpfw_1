@@ -60,7 +60,7 @@ public sealed class PortfolioApiFactory : WebApplicationFactory<Program>, IAsync
         var password = CreateTestPassword();
         try
         {
-            using var registration = await client.PostAsJsonAsync("/api/auth/register",
+            using var registration = await client.PostWithCsrfAsync("/api/auth/register",
                 new RegisterRequest { Email = email, Password = password });
             Assert.Equal(HttpStatusCode.Created, registration.StatusCode);
 
@@ -74,7 +74,7 @@ public sealed class PortfolioApiFactory : WebApplicationFactory<Program>, IAsync
                 Assert.True(assigned.Succeeded);
             }
 
-            using var login = await client.PostAsJsonAsync("/api/auth/login",
+            using var login = await client.PostWithCsrfAsync("/api/auth/login",
                 new LoginRequest { Email = email, Password = password });
             Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
             return client;

@@ -6,12 +6,6 @@ internal static class LocalRoleAssignment
 {
     public static async Task<int> RunAsync(WebApplication app, string[] args)
     {
-        if (!app.Environment.IsDevelopment())
-        {
-            Console.Error.WriteLine("Local role assignment requires the Development environment.");
-            return 1;
-        }
-
         if (args.Length != 3 || args[2] is not (PortfolioRoles.Editor or PortfolioRoles.Admin))
         {
             Console.Error.WriteLine("Usage: --assign-role <email> <Editor|Admin>");
