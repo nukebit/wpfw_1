@@ -37,6 +37,6 @@ export default function App() {
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </main>
-    <footer className="footer"><div className="wrap">Brian Arjun <span>Software Engineering · WPFW portfolio</span></div></footer>
+    <footer className="footer"><div className="wrap">Brian Arjun <span>Software Engineering · WPFW portfolio op Azure</span></div></footer>
   </>;
 }
