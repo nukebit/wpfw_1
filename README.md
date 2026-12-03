@@ -4,7 +4,55 @@ A React portfolio built with Vite and React Router, connected to the existing
 ASP.NET Core Identity API and SQL Server database. The code and comments are in
 English. The React structure follows the MovieLab examples from lessons 9 and 10.
 
-## Requirements and local startup
+## Opdracht 6: lokaal starten met Docker Compose
+
+Start Docker Desktop met Linux-containers. Kopieer `.env.example` in de root naar
+`.env` en vul een uniek SQL Server-wachtwoord in. Gebruik minimaal twaalf tekens
+met hoofdletters, kleine letters, cijfers en een speciaal teken. Zet de waarde
+tussen enkele aanhalingstekens als ze een `$` of `#` bevat.
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+# Zorg dat MSSQL_SA_PASSWORD in .env is ingevuld.
+docker compose up --build -d
+docker compose ps
+```
+
+Open [het portfolio](http://127.0.0.1:8080). Nginx serveert de React-productiebuild
+en stuurt `/api` door naar de API-container. SQL Server is bereikbaar voor de API
+op het Compose-netwerk. Na de SQL-healthcheck past de API de EF Core-migraties toe
+en vult hij lege tabellen met voorbeelddata. Als de site eerder opent dan de API,
+wacht dan tot de API is gestart en ververs.
+
+Registreer testaccounts via de website. Laat één account Gast en geef de andere
+accounts via het beheercommando de gewenste rol. Log daarna opnieuw in.
+
+```powershell
+docker compose exec api dotnet PortfolioApi.dll --assign-role editor@example.test Editor
+docker compose exec api dotnet PortfolioApi.dll --assign-role admin@example.test Admin
+```
+
+Maak als Editor een herkenbaar project of een herkenbare blogpost. Noteer de
+titel en bewaar de detail-URL. Gebruik de volgende opdrachten om de drie
+containers te vervangen en het benoemde databasevolume te behouden.
+
+```powershell
+docker compose ps -q
+docker compose down
+docker compose up -d
+docker compose ps -q
+```
+
+Open dezelfde detail-URL opnieuw. De container-ID's zijn veranderd en de titel
+en inhoud horen gelijk te blijven. Bewaar screenshots van `docker compose ps`
+en het item vóór en na vervanging. Laat `--volumes` weg bij `docker compose down`.
+De GitHub-workflow voert dezelfde gegevenscontrole ook uit met een tijdelijke
+Compose-stack en een apart testaccount.
+
+Volg [Azure-inrichting, publicatie en demobewijs](docs/AZURE_STAPPEN.md) voor de
+twee publicaties via GitHub Actions en de controles op de live website.
+
+## Requirements and local startup without the full Docker stack
 
 Install Node.js 22.12 or newer (Node 22.20 is suitable), the .NET 10 SDK and
 SQL Server Database Engine. Keep SQL Server (MSSQLSERVER) running.
@@ -55,7 +103,8 @@ npm run dev
 Open [the portfolio](http://127.0.0.1:5173). Vite forwards `/api` to
 `http://localhost:5074`. React uses relative API URLs with
 `credentials: "include"`; the browser stores the Identity cookie for the
-frontend origin. Use the same hostname throughout the demo.
+frontend origin. Use the same hostname throughout the demo. For writes, the
+client requests a token from `/api/auth/csrf` and sends it in `X-CSRF-Token`.
 
 All portfolio lists and details come from the API and SQL Server. There is no
 local JSON fallback. The home page preserves the original Open-Meteo weather
@@ -177,23 +226,19 @@ Avoid running this diagnostic as Editor/Admin unless you want to create an item.
 6. Capture the request method, URL, payload and response for one GET and one
    write. Redact passwords and cookie values from screenshots.
 
-## Cookies and CSRF before deployment
+## Cookies and CSRF
 
 The local Development cookie uses `HttpOnly`, `SameSite=Lax` and
 `SecurePolicy=SameAsRequest` so the local HTTP proxy can be used. Other
 environments require a Secure cookie.
 
-Before deploying, serve frontend and API over HTTPS, configure trusted proxy
-headers and shared data-protection keys, and decide on the final cookie domain
-and SameSite policy. Keep the app on one origin when practical. If different
-origins are required, allow only the actual frontend origin with credentials;
-never combine wildcard origins with credentialed CORS.
-
-Add ASP.NET Core antiforgery protection for cookie-authenticated mutations,
-including authentication actions, and send the request token in a header from
-the API client. Keep the authentication cookie HttpOnly and validate tokens on
-the server. SameSite is defense in depth, not a replacement for CSRF protection.
-Do not use `SameSite=None` without HTTPS and deliberate CSRF protection.
+Azure routes browser traffic through HTTPS to the frontend, then forwards API
+requests over HTTPS to the private API ingress. The browser uses a single origin.
+The API checks the CSRF token for POST, PUT, PATCH and DELETE requests,
+including registration, login and logout. Authorization runs first, so requests
+without the required session or role still receive 401 or 403. An otherwise
+permitted write without a valid CSRF token receives 400. Identity and antiforgery
+cookies use HttpOnly and SameSite=Lax, and require Secure in production.
 
 Passwords exist only as transient form values and request bodies. Neither
 passwords nor session tokens are stored in localStorage or sessionStorage.
