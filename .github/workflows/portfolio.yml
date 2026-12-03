@@ -4,6 +4,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to Azure after checks pass
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -49,7 +54,7 @@ jobs:
       - name: Verify that the Compose database survives container replacement
         run: bash scripts/verify-compose.sh
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish
         with:
           name: checked-frontend-lock
           path: frontend/package-lock.json
@@ -57,7 +62,7 @@ jobs:
 
   publish:
     needs: check
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
@@ -68,10 +73,10 @@ jobs:
       contents: read
       id-token: write
     env:
-      RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
-      ACR_NAME: ${{ vars.AZURE_ACR_NAME }}
-      API_APP: ${{ vars.AZURE_API_APP }}
-      FRONTEND_APP: ${{ vars.AZURE_FRONTEND_APP }}
+      RESOURCE_GROUP: ${{ fromJSON(vars.AZURE_DEPLOYMENT || '{}').resourceGroup }}
+      ACR_NAME: ${{ fromJSON(vars.AZURE_DEPLOYMENT || '{}').acrName }}
+      API_APP: ${{ fromJSON(vars.AZURE_DEPLOYMENT || '{}').apiApp }}
+      FRONTEND_APP: ${{ fromJSON(vars.AZURE_DEPLOYMENT || '{}').frontendApp }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -80,9 +85,9 @@ jobs:
           path: frontend
       - uses: azure/login@v2
         with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          client-id: ${{ fromJSON(vars.AZURE_DEPLOYMENT || '{}').clientId }}
+          tenant-id: ${{ fromJSON(vars.AZURE_DEPLOYMENT || '{}').tenantId }}
+          subscription-id: ${{ fromJSON(vars.AZURE_DEPLOYMENT || '{}').subscriptionId }}
       - name: Build and push both images using the commit SHA
         shell: bash
         run: |
