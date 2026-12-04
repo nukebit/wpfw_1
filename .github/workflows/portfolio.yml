@@ -53,7 +53,66 @@ jobs:
           npm test
           npm run build
       - name: Verify that the Compose database survives container replacement
-        run: bash scripts/verify-compose.sh
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          export MSSQL_SA_PASSWORD="Ci-$(openssl rand -hex 16)-A9!"
+          account_password="Demo-$(openssl rand -hex 16)-A9!"
+          project="wpfw-proof-$(openssl rand -hex 6)"
+          state=$(mktemp -d)
+          compose() { docker compose --project-name "$project" "$@"; }
+          cleanup() {
+              compose down --volumes >/dev/null
+              rm -f -- "$state/cookies" "$state/before.json" "$state/after.json" "$state/detail.html"
+              rmdir -- "$state"
+          }
+          trap cleanup EXIT
+          : > "$state/cookies"
+
+          base=http://127.0.0.1:8080
+          fetch() { curl --fail --silent --show-error --max-time 15 "$@"; }
+          wait_for_api() {
+              fetch --retry 30 --retry-delay 4 --retry-all-errors "$base/api/projects" >/dev/null
+          }
+          csrf() {
+              fetch -b "$state/cookies" -c "$state/cookies" "$base/api/auth/csrf" | jq -er .token
+          }
+          write() {
+              local token
+              token=$(csrf)
+              fetch -b "$state/cookies" -c "$state/cookies" -H "X-CSRF-Token: $token" \
+                  -H 'Content-Type: application/json' --data "$2" "$base$1"
+          }
+
+          compose up --build -d
+          wait_for_api
+          echo 'Compose services before replacement:'
+          compose ps
+          before=$(compose ps -q)
+          account=$(jq -nc --arg password "$account_password" '{email:"compose-proof@example.test",password:$password}')
+          write /api/auth/register "$account"
+          compose exec -T api dotnet PortfolioApi.dll --assign-role compose-proof@example.test Editor
+          write /api/auth/login "$account"
+
+          title="Compose proof $project"
+          payload=$(jq -nc --arg title "$title" '{title:$title,type:"Test",description:"Retained across container replacement"}')
+          id=$(write /api/projects "$payload" | jq -er .id)
+          fetch "$base/api/projects/$id" > "$state/before.json"
+          jq -er .title "$state/before.json"
+
+          compose down
+          compose up -d
+          wait_for_api
+          echo 'Compose services after replacement:'
+          compose ps
+          after=$(compose ps -q)
+          test "$before" != "$after"
+          fetch "$base/api/projects/$id" > "$state/after.json"
+          diff "$state/before.json" "$state/after.json"
+          echo "Project $id retained: $(jq -er .title "$state/after.json")"
+          fetch "$base/projects/$id" > "$state/detail.html"
+          grep -q 'id="root"' "$state/detail.html"
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish
         with:
