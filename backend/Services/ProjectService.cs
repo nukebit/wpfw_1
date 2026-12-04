@@ -131,7 +131,8 @@ public class ProjectService : IProjectService
             Id = project.Id,
             Title = project.Title,
             Type = project.Type,
-            Description = project.Description
+            Description = project.Description,
+            ImageFileName = project.ImageFileName
         };
     }
 }

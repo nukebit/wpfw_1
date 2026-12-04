@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { Link, useParams } from "react-router";
 import { getProject } from "../api/projects.js";
 import { ApiError } from "../api/client.js";
+import ProjectPreview from "../components/ProjectPreview.jsx";
 import ResourceStatus from "../components/ResourceStatus.jsx";
 import useApiResource from "../hooks/useApiResource.js";
 
@@ -13,6 +14,13 @@ export default function ProjectPage() {
   return <>
     <Link to="/projects">← All projects</Link>
     <ResourceStatus status={status} error={error} onRetry={reload} label="project" />
-    {status === "success" && <article className="prose"><p className="eyebrow">{project.type}</p><h1>{project.title}</h1><p className="content">{project.description}</p></article>}
+    {status === "success" && (
+      <article className="prose">
+        <p className="eyebrow">{project.type}</p>
+        <h1>{project.title}</h1>
+        <ProjectPreview project={project} />
+        <p className="content">{project.description}</p>
+      </article>
+    )}
   </>;
 }
