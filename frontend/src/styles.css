@@ -28,6 +28,7 @@ button:disabled { opacity: .55; cursor: wait; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1.25rem; }
 .card { border: 1px solid var(--line); background: #111416; padding: 1.5rem; border-radius: .4rem; display: flex; flex-direction: column; align-items: start; }
 .card p { color: #b6bdc5; } .card .card-link { margin-top: auto; }
+.project-preview { display: block; width: 100%; aspect-ratio: 1672 / 941; object-fit: cover; border-radius: .3rem; margin-bottom: 1rem; }
 .meta { color: var(--accent); font-size: .83rem; margin-bottom: .8rem; }
 .prose { max-width: 49rem; } .content { white-space: pre-wrap; overflow-wrap: anywhere; }
 .notice { padding: 1rem 1.2rem; border: 1px solid #455160; background: #131d28; border-radius: .3rem; margin-block: 1.25rem; }

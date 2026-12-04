@@ -22,19 +22,22 @@ public static class DbInitializer
                 {
                     Title = "Task management platform",
                     Type = "applicatie",
-                    Description = "Een applicatie voor het maken van projecten, verdelen van taken en volgen van de voortgang."
+                    Description = "Een applicatie voor het maken van projecten, verdelen van taken en volgen van de voortgang.",
+                    ImageFileName = "task-management.png"
                 },
                 new Project
                 {
                     Title = "Event booking application",
                     Type = "applicatie",
-                    Description = "Een applicatie waarin gebruikers evenementen bekijken, plaatsen reserveren en boekingen beheren."
+                    Description = "Een applicatie waarin gebruikers evenementen bekijken, plaatsen reserveren en boekingen beheren.",
+                    ImageFileName = "event-booking.png"
                 },
                 new Project
                 {
                     Title = "Inventory dashboard",
                     Type = "dashboard",
-                    Description = "Een dashboard voor productbeheer, voorraadupdates en meldingen bij lage voorraad."
+                    Description = "Een dashboard voor productbeheer, voorraadupdates en meldingen bij lage voorraad.",
+                    ImageFileName = "inventory-dashboard.png"
                 });
         }
 

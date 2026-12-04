@@ -45,9 +45,15 @@ public sealed class MigrationTests
         try
         {
             await context.GetService<IMigrator>().MigrateAsync(InitialMigration);
-            var project = new Project { Title = "Keep project", Type = "dashboard", Description = "Existing data" };
             var blogPost = new BlogPost { Title = "Keep blog", Category = "Testing", Content = "Existing content", PublishedOn = new DateOnly(2026, 10, 1) };
-            context.AddRange(project, blogPost);
+            // Use the initial table shape before ImageFileName exists.
+            await context.Database.ExecuteSqlRawAsync("""
+                INSERT INTO [Projects] ([Title], [Type], [Description])
+                VALUES (N'Keep project', N'dashboard', N'Existing data');
+                """);
+            var originalProjectId = await context.Database.SqlQueryRaw<int>(
+                "SELECT [Id] AS [Value] FROM [Projects] WHERE [Title] = N'Keep project'").SingleAsync();
+            context.Add(blogPost);
             await context.SaveChangesAsync();
 
             // This reproduces the old database: normal tables, but no migration history.
@@ -58,12 +64,12 @@ public sealed class MigrationTests
             await context.Database.ExecuteSqlRawAsync(baseline);
 
             context.ChangeTracker.Clear();
-            var savedProject = await context.Projects.SingleAsync();
+            var savedProject = await context.Projects.SingleAsync(project => project.Id == originalProjectId);
             var savedBlogPost = await context.BlogPosts.SingleAsync();
-            Assert.Equal(project.Id, savedProject.Id);
             Assert.Equal("Keep project", savedProject.Title);
             Assert.Equal("dashboard", savedProject.Type);
             Assert.Equal("Existing data", savedProject.Description);
+            Assert.Equal(3, await context.Projects.CountAsync(project => project.ImageFileName != null));
             Assert.Equal(blogPost.Id, savedBlogPost.Id);
             Assert.Equal("Keep blog", savedBlogPost.Title);
             Assert.Equal("Testing", savedBlogPost.Category);
