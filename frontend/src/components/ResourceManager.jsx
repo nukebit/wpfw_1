@@ -29,13 +29,12 @@ export default function ResourceManager({ resourceKey, title, eyebrow, descripti
       else await api.create(values);
       setEditing(undefined);
       reload();
-      setMessage(`The ${label} was saved. The overview is being refreshed from the database.`);
+      setMessage(`The ${label} was saved.`);
     } catch (error) { await reportError(error); }
     finally { setBusy(false); }
   }
 
   async function removeItem(item) {
-    // Native confirmation supports keyboard use and prevents accidental deletion.
     if (!window.confirm(`Delete "${item.title}"? This cannot be undone.`)) return;
     setBusy(true); setActionError(""); setServerErrors({}); setMessage("");
     try {
