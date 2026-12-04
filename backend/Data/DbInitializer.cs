@@ -5,11 +5,6 @@ namespace PortfolioApi.Data;
 
 public static class DbInitializer
 {
-    /**
-     * Applies pending migrations and fills empty tables with example data.
-     * @param {PortfolioDbContext} context - Database context configured for the local SQL Server.
-     * @returns {Task} No return value, saves the example data in the database.
-     */
     public static async Task InitializeAsync(PortfolioDbContext context, CancellationToken cancellationToken = default)
     {
         await context.Database.MigrateAsync(cancellationToken);

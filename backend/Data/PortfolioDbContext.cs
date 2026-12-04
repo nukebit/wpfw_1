@@ -8,11 +8,6 @@ namespace PortfolioApi.Data;
 
 public class PortfolioDbContext : IdentityDbContext<IdentityUser>
 {
-    /**
-     * Receives the database configuration through dependency injection.
-     * @param {DbContextOptions<PortfolioDbContext>} options - SQL Server connection and EF Core settings.
-     * @returns {void} No return value, initializes the database context.
-     */
     public PortfolioDbContext(DbContextOptions<PortfolioDbContext> options) : base(options)
     {
     }
