@@ -37,7 +37,6 @@ builder.Services.AddAntiforgery(options =>
     options.Cookie.SecurePolicy = cookieSecurePolicy;
 });
 
-// Connect EF Core to the SQL Server database configured in appsettings.json.
 var connectionString = builder.Configuration.GetConnectionString("PortfolioDatabase")
     ?? throw new InvalidOperationException("Connection string 'PortfolioDatabase' is missing.");
 if (builder.Configuration["PortfolioDatabasePassword"] is { Length: > 0 } password)
@@ -75,7 +74,6 @@ builder.Services.AddAuthorizationBuilder()
     .AddPolicy(PortfolioRoles.CanEditPortfolio, policy =>
         policy.RequireRole(PortfolioRoles.Editor, PortfolioRoles.Admin));
 
-// Create the repositories and services through dependency injection for each request.
 builder.Services.AddScoped<IProjectRepository, ProjectRepository>();
 builder.Services.AddScoped<IBlogPostRepository, BlogPostRepository>();
 builder.Services.AddScoped<IProjectService, ProjectService>();
@@ -124,7 +122,6 @@ if (app.Configuration.GetValue<bool>("Portfolio:HttpsBehindProxy"))
     });
 }
 
-// Match incoming requests to the routes defined in the controllers.
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
