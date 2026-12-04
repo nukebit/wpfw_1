@@ -1,10 +1,10 @@
 # Portfolio van Brian Arjun
 
-Mijn WPFW portfolio bestaat uit een frontend met React, een API met ASP.NET Core en een database met SQL Server. Ik gebruikte het MovieLab voorbeeld voor de opbouw van de frontend. [Live portfolio](https://brianarjun.com)
+Mijn WPFW portfolio gebruikt React, ASP.NET Core en SQL Server. [Live portfolio](https://brianarjun.com)
 
 ## Lokaal starten met Docker Compose
 
-Start Docker Desktop met Linuxcontainers. Kopieer .env.example naar .env en vul MSSQL_SA_PASSWORD in met een eigen SQL Server wachtwoord. Het wachtwoord moet minimaal twaalf tekens hebben, met hoofdletters, kleine letters, cijfers en een speciaal teken. Gebruik enkele aanhalingstekens als het wachtwoord een $ of # bevat.
+Start Docker Desktop. Kopieer `.env.example` naar `.env` en vul `MSSQL_SA_PASSWORD` in met een eigen wachtwoord. Gebruik minimaal twaalf tekens, met hoofdletters, kleine letters, cijfers en een speciaal teken. Zet het wachtwoord tussen enkele aanhalingstekens als het een `$` of `#` bevat.
 
 ```powershell
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
@@ -12,20 +12,18 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Open http://127.0.0.1:8080. De API past de EF Core migraties toe zodra SQL Server klaar is. Bij een lege database worden voorbeeldgegevens toegevoegd. Nginx levert de frontend en stuurt /api door naar de API.
+Open [localhost:8080](http://127.0.0.1:8080). De API maakt de tabellen aan en voegt voorbeeldgegevens toe als de database leeg is.
 
-Registreer testaccounts op de site. Nieuwe accounts krijgen de rol Gast. Geef een geregistreerd account de rol Editor of Admin met het beheercommando en log opnieuw in.
+Een nieuw account heeft de rol Gast en kan lezen. Gebruik na registratie een van deze opdrachten om een account te laten schrijven. Log daarna opnieuw in.
 
 ```powershell
 docker compose exec api dotnet PortfolioApi.dll --assign-role editor@example.test Editor
 docker compose exec api dotnet PortfolioApi.dll --assign-role admin@example.test Admin
 ```
 
-Bezoekers en gasten kunnen projecten en blogposts lezen. Editors en admins kunnen beide aanmaken, wijzigen en verwijderen.
+### Gegevensbehoud controleren
 
-### Gegevens behouden
-
-Maak als Editor een project of blogpost aan en bewaar de URL. Vervang de containers en open hetzelfde item opnieuw. Het volume database-data bewaart de gegevens.
+Maak als Editor een project aan en bewaar de link. Start de containers opnieuw met de opdrachten hieronder en open dezelfde link. Het volume `database-data` bewaart het project.
 
 ```powershell
 docker compose ps -q
@@ -34,15 +32,15 @@ docker compose up -d
 docker compose ps -q
 ```
 
-## Lokaal starten zonder Docker Compose
+## Zonder Docker starten
 
-Gebruik .NET SDK 10, Node.js 22.12 of hoger en SQL Server. De standaardverbinding gebruikt Windows authenticatie met WpfwPortfolioDb op localhost. Stel zo nodig ConnectionStrings__PortfolioDatabase in of gebruik backend/appsettings.Local.json.
+Gebruik .NET SDK 10, Node.js 22.12 of hoger en SQL Server. De API gebruikt standaard Windows authenticatie en database `WpfwPortfolioDb`. Je kunt de verbinding instellen via `ConnectionStrings__PortfolioDatabase` of `backend/appsettings.Local.json`.
 
 ```powershell
 dotnet run --project backend
 ```
 
-Open een tweede terminal voor React.
+Open een tweede terminal.
 
 ```powershell
 cd frontend
@@ -50,13 +48,13 @@ npm install
 npm run dev
 ```
 
-Vite stuurt /api door naar http://localhost:5074. Het portfolio opent op http://127.0.0.1:5173. Met dotnet run --project backend -- --assign-role editor@example.test Editor kun je ook buiten Compose een rol toekennen.
+Open [localhost:5173](http://127.0.0.1:5173). Vite stuurt `/api` door naar poort 5074. Zonder Docker kun je rollen toekennen met `dotnet run --project backend -- --assign-role editor@example.test Editor`.
 
 De browser bewaart de aanmelding in een HttpOnly cookie. Lokaal werkt die via de Vite proxy. Op Azure gebruikt de website HTTPS en is de cookie Secure. De API controleert schrijfacties met een CSRF token.
 
 ## Testen
 
-Voer de backendtests uit vanaf de hoofdmap. Ze maken tijdelijke SQL Server databases aan. Gebruik PORTFOLIO_TEST_CONNECTION voor een aparte testverbinding met rechten om die databases aan te maken en te verwijderen.
+Voor de backendtests kun je via `PORTFOLIO_TEST_CONNECTION` een SQL Server verbinding opgeven die tijdelijke databases mag aanmaken en verwijderen.
 
 ```powershell
 dotnet test Portfolio.slnx
@@ -66,9 +64,9 @@ npm run build
 
 ## Publiceren op Azure
 
-De workflow draait de backendtests, de frontendtests, de productiebuild en de controle op gegevensbehoud in Docker Compose. Bij een handmatige run vanaf main met publiceren ingeschakeld, bouwt hij de twee images en zet ze via Azure Container Registry op Azure Container Apps. [Workflow voor het portfolio](.github/workflows/portfolio.yml)
+Open **Actions**, kies **Check and publish portfolio** en start de workflow op `main`. GitHub voert eerst de backendtests uit en bouwt React in de frontendcontainer. Daarna publiceert de workflow de twee images en werkt hij de Container Apps bij. [Workflow](.github/workflows/portfolio.yml)
 
-De omgeving production bevat AZURE_DEPLOYMENT voor de Azure instellingen en gebruikt OIDC om in te loggen. De API krijgt de databaseverbinding via het secret sql-connection. Voer bij een nieuwe database of schemawijziging de migraties uit met een beheerverbinding.
+GitHub gebruikt `AZURE_DEPLOYMENT` in de omgeving `production` en logt in met OIDC. De API leest de databaseverbinding uit het Azure secret `sql-connection`. Voer voor een nieuwe database of schemawijziging eerst de migraties uit met een beheerverbinding.
 
 ```powershell
 $env:ASPNETCORE_ENVIRONMENT = 'Production'
@@ -80,4 +78,4 @@ try {
 }
 ```
 
-Start daarna Check and publish portfolio vanuit GitHub Actions. Controleer de site en open een detailpagina direct via de URL. De Azure database bewaart de gegevens bij een nieuwe publicatie.
+Maak na de eerste publicatie online een project aan en bewaar de link. Publiceer daarna een kleine zichtbare wijziging. Open dezelfde link na de tweede publicatie en controleer of de wijziging zichtbaar is en het project er nog staat.

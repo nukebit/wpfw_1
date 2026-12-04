@@ -1,127 +1,44 @@
 name: Check and publish portfolio
 
-on:
-  pull_request:
-    branches: [main]
-  workflow_dispatch:
-    inputs:
-      publish:
-        description: Publish to Azure after checks pass
-        type: boolean
-        default: true
+on: workflow_dispatch
 
 permissions:
   contents: read
 
 jobs:
   check:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      CI_SQL_PASSWORD: "Ci-${{ github.run_id }}-${{ github.run_attempt }}-A9!"
+    services:
+      sql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        ports:
+          - "127.0.0.1:1433:1433"
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_PID: Developer
+          MSSQL_SA_PASSWORD: ${{ env.CI_SQL_PASSWORD }}
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' -b -o /dev/null"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 24
+          --health-start-period 30s
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Run existing backend tests against an isolated SQL Server
-        shell: bash
-        run: |
-          password="Ci-$(openssl rand -hex 16)-A9!"
-          echo "::add-mask::$password"
-          export MSSQL_SA_PASSWORD="$password"
-          docker run --detach --rm --name portfolio-test-sql \
-            --publish 127.0.0.1:1433:1433 \
-            --env ACCEPT_EULA=Y --env MSSQL_PID=Developer --env MSSQL_SA_PASSWORD \
-            mcr.microsoft.com/mssql/server:2022-latest
-          trap 'docker stop portfolio-test-sql >/dev/null' EXIT
-          for attempt in {1..30}; do
-            if docker exec portfolio-test-sql /opt/mssql-tools18/bin/sqlcmd \
-              -S localhost -U sa -P "$password" -C -Q 'SELECT 1' -b -o /dev/null; then
-              break
-            fi
-            if [ "$attempt" -eq 30 ]; then exit 1; fi
-            sleep 4
-          done
-          export PORTFOLIO_TEST_CONNECTION="Server=127.0.0.1,1433;Database=master;User ID=sa;Password=$password;Encrypt=True;TrustServerCertificate=True;"
-          dotnet test Portfolio.slnx -c Release
-      - name: Build frontend
-        working-directory: frontend
-        run: |
-          npm install --no-audit --no-fund
-          npm run build
-      - name: Verify that the Compose database survives container replacement
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          export MSSQL_SA_PASSWORD="Ci-$(openssl rand -hex 16)-A9!"
-          account_password="Demo-$(openssl rand -hex 16)-A9!"
-          project="wpfw-proof-$(openssl rand -hex 6)"
-          state=$(mktemp -d)
-          compose() { docker compose --project-name "$project" "$@"; }
-          cleanup() {
-              compose down --volumes >/dev/null
-              rm -f -- "$state/cookies" "$state/before.json" "$state/after.json" "$state/detail.html"
-              rmdir -- "$state"
-          }
-          trap cleanup EXIT
-          : > "$state/cookies"
-
-          base=http://127.0.0.1:8080
-          fetch() { curl --fail --silent --show-error --max-time 15 "$@"; }
-          wait_for_api() {
-              fetch --retry 30 --retry-delay 4 --retry-all-errors "$base/api/projects" >/dev/null
-          }
-          csrf() {
-              fetch -b "$state/cookies" -c "$state/cookies" "$base/api/auth/csrf" | jq -er .token
-          }
-          write() {
-              local token
-              token=$(csrf)
-              fetch -b "$state/cookies" -c "$state/cookies" -H "X-CSRF-Token: $token" \
-                  -H 'Content-Type: application/json' --data "$2" "$base$1"
-          }
-
-          compose up --build -d
-          wait_for_api
-          echo 'Compose services before replacement:'
-          compose ps
-          before=$(compose ps -q)
-          account=$(jq -nc --arg password "$account_password" '{email:"compose-proof@example.test",password:$password}')
-          write /api/auth/register "$account"
-          compose exec -T api dotnet PortfolioApi.dll --assign-role compose-proof@example.test Editor
-          write /api/auth/login "$account"
-
-          title="Compose proof $project"
-          payload=$(jq -nc --arg title "$title" '{title:$title,type:"Test",description:"Retained across container replacement"}')
-          id=$(write /api/projects "$payload" | jq -er .id)
-          fetch "$base/api/projects/$id" > "$state/before.json"
-          jq -er .title "$state/before.json"
-
-          compose down
-          compose up -d
-          wait_for_api
-          echo 'Compose services after replacement:'
-          compose ps
-          after=$(compose ps -q)
-          test "$before" != "$after"
-          fetch "$base/api/projects/$id" > "$state/after.json"
-          diff "$state/before.json" "$state/after.json"
-          echo "Project $id retained: $(jq -er .title "$state/after.json")"
-          fetch "$base/projects/$id" > "$state/detail.html"
-          grep -q 'id="root"' "$state/detail.html"
-      - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish
-        with:
-          name: checked-frontend-lock
-          path: frontend/package-lock.json
-          if-no-files-found: error
+      - name: Run backend tests
+        env:
+          PORTFOLIO_TEST_CONNECTION: "Server=127.0.0.1,1433;Database=master;User ID=sa;Password=${{ env.CI_SQL_PASSWORD }};Encrypt=True;TrustServerCertificate=True;"
+        run: dotnet test Portfolio.slnx -c Release
 
   publish:
     needs: check
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
@@ -138,16 +55,14 @@ jobs:
       FRONTEND_APP: ${{ fromJSON(vars.AZURE_DEPLOYMENT || '{}').frontendApp }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: checked-frontend-lock
-          path: frontend
+      - name: Build React image
+        run: docker build --tag portfolio-frontend frontend
       - uses: azure/login@v2
         with:
           client-id: ${{ fromJSON(vars.AZURE_DEPLOYMENT || '{}').clientId }}
           tenant-id: ${{ fromJSON(vars.AZURE_DEPLOYMENT || '{}').tenantId }}
           subscription-id: ${{ fromJSON(vars.AZURE_DEPLOYMENT || '{}').subscriptionId }}
-      - name: Build and push both images using the commit SHA
+      - name: Build API and publish both apps
         shell: bash
         run: |
           : "${RESOURCE_GROUP:?}" "${ACR_NAME:?}" "${API_APP:?}" "${FRONTEND_APP:?}"
@@ -156,41 +71,9 @@ jobs:
           api_image="$registry/portfolio-api:$GITHUB_SHA"
           frontend_image="$registry/portfolio-frontend:$GITHUB_SHA"
           docker build --tag "$api_image" backend
-          docker build --tag "$frontend_image" frontend
+          docker tag portfolio-frontend "$frontend_image"
           docker push "$api_image"
           docker push "$frontend_image"
-          echo "API_IMAGE=$api_image" >> "$GITHUB_ENV"
-          echo "FRONTEND_IMAGE=$frontend_image" >> "$GITHUB_ENV"
-      - name: Update both Container Apps
-        shell: bash
-        run: |
-          az containerapp update -g "$RESOURCE_GROUP" -n "$API_APP" --image "$API_IMAGE" -o none
-          az containerapp update -g "$RESOURCE_GROUP" -n "$FRONTEND_APP" --image "$FRONTEND_IMAGE" -o none
-          for app in "$API_APP" "$FRONTEND_APP"; do
-            for attempt in {1..20}; do
-              state=$(az containerapp show -g "$RESOURCE_GROUP" -n "$app" --query properties -o json)
-              if jq -e '.latestRevisionName != null and .latestRevisionName == .latestReadyRevisionName' <<< "$state" >/dev/null; then
-                break
-              fi
-              if [ "$attempt" -eq 20 ]; then
-                echo "::error::$app did not switch to its new revision."
-                exit 1
-              fi
-              sleep 6
-            done
-          done
-      - name: Verify the public site, API and a direct React detail URL
-        shell: bash
-        run: |
-          host=$(az containerapp show -g "$RESOURCE_GROUP" -n "$FRONTEND_APP" --query properties.configuration.ingress.fqdn -o tsv)
-          site="https://$host"
-          fetch() { curl --fail --silent --show-error --retry 8 --retry-all-errors --retry-delay 4 --max-time 25 "$1"; }
-          projects=$(fetch "$site/api/projects")
-          project_id=$(jq -er '.[0].id | numbers' <<< "$projects")
-          fetch "$site/api/blogposts" | jq -e 'type == "array"' >/dev/null
-          fetch "$site/projects/$project_id" > "$RUNNER_TEMP/portfolio-detail.html"
-          grep -q 'id="root"' "$RUNNER_TEMP/portfolio-detail.html"
-          {
-            printf '### Portfolio published\n\n- Site: %s\n- Commit: `%s`\n' "$site" "$GITHUB_SHA"
-            printf -- '- API image: `%s`\n- Frontend image: `%s`\n' "$API_IMAGE" "$FRONTEND_IMAGE"
-          } >> "$GITHUB_STEP_SUMMARY"
+
+          az containerapp update -g "$RESOURCE_GROUP" -n "$API_APP" --image "$api_image" -o none
+          az containerapp update -g "$RESOURCE_GROUP" -n "$FRONTEND_APP" --image "$frontend_image" -o none

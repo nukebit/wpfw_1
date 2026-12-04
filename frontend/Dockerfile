@@ -1,7 +1,7 @@
 FROM node:22-bookworm-slim AS build
 WORKDIR /src
 COPY package*.json ./
-RUN if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+RUN npm install
 COPY . .
 RUN npm run build
 

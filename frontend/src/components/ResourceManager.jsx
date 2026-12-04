@@ -13,31 +13,40 @@ export default function ResourceManager({ resourceKey, title, eyebrow, descripti
   const [serverErrors, setServerErrors] = useState({});
   const [message, setMessage] = useState("");
 
+  function clearFeedback() {
+    setActionError("");
+    setServerErrors({});
+    setMessage("");
+  }
+
   function openForm(item) {
-    setEditing(item); setActionError(""); setServerErrors({}); setMessage("");
+    clearFeedback();
+    setEditing(item);
   }
 
   async function reportError(error) {
-    setActionError(error.message); setServerErrors(error.errors ?? {});
+    setActionError(error.message);
+    setServerErrors(error.errors ?? {});
     if (error.status === 401 || error.status === 403) await refreshUser().catch(() => {});
   }
 
   async function saveItem(values) {
-    setBusy(true); setActionError(""); setServerErrors({}); setMessage("");
+    setBusy(true);
+    clearFeedback();
     try {
       if (editing) await api.update(editing.id, values);
       else await api.create(values);
       setEditing(undefined);
       reload();
-      setMessage(`The ${label} was saved. The overview is being refreshed from the database.`);
+      setMessage(`The ${label} was saved.`);
     } catch (error) { await reportError(error); }
     finally { setBusy(false); }
   }
 
   async function removeItem(item) {
-    // Native confirmation supports keyboard use and prevents accidental deletion.
     if (!window.confirm(`Delete "${item.title}"? This cannot be undone.`)) return;
-    setBusy(true); setActionError(""); setServerErrors({}); setMessage("");
+    setBusy(true);
+    clearFeedback();
     try {
       await api.remove(item.id);
       if (editing?.id === item.id) setEditing(undefined);
